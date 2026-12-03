@@ -1,100 +1,15 @@
-# PETER Music Player
+# PETER
 
-A simple, open-source, cross-platform music player built with Flutter. Play your local audio files on **Android** and **Windows**.
+Offline music player. Flutter. Android + Windows. Glass UI, 3 palettes.
 
-## Features
+## Build via GitHub
+1. Push repo to GitHub (branch `main`).
+2. Actions tab -> "Build PETER" -> artifacts: `peter-android-apk`, `peter-windows`.
+3. Release: `git tag v1.0.0 && git push --tags` -> APK + ZIP attached to Release.
 
-- 📂 Add music files or scan a folder
-- ▶️ Play / pause / previous / next
-- ⏩ Seek with progress bar
-- 🔀 Shuffle and repeat (all / one)
-- 📋 Playback queue with remove
-- 🔍 Search your library
-- 🌓 Dark / light theme support
-- 🖥️ Android + Windows desktop from one codebase
-
-## Screens
-
-| Library | Player | Queue |
-|---------|--------|-------|
-| Browse & add tracks | Full-screen playback | Current queue management |
-
-## Getting Started
-
-### Prerequisites
-
-- [Flutter SDK](https://docs.flutter.dev/get-started/install) (3.0+)
-- Android Studio (for Android builds) or Visual Studio with C++ workload (for Windows)
-
-### 1. Clone
-
-```bash
-git clone https://github.com/YOUR_USERNAME/peter_music_player.git
-cd peter_music_player
+## Local
 ```
-
-### 2. Install dependencies
-
-```bash
+flutter create . --platforms=android,windows --project-name peter_music_player --org com.peter
 flutter pub get
+flutter run -d windows   # or android device
 ```
-
-### 3. Run
-
-Windows desktop:
-
-```bash
-flutter run -d windows
-```
-
-Android (device with USB debugging enabled):
-
-```bash
-flutter run -d android
-```
-
-### 4. Build release
-
-```bash
-# Windows
-flutter build windows
-
-# Android APK
-flutter build apk --release
-```
-
-## Project Structure
-
-```
-lib/
-├── main.dart              # App entry + theme
-├── models/
-│   └── song.dart          # Song data model
-├── services/
-│   ├── audio_service.dart # Playback engine (audioplayers)
-│   └── music_scanner.dart # File/folder picker
-└── screens/
-    ├── home_screen.dart   # Bottom nav + library tab
-    ├── player_screen.dart # Full-screen player
-    ├── playlist_screen.dart # Queue view
-    └── settings_screen.dart # Theme + about
-```
-
-## Tech Stack
-
-| Layer | Choice |
-|-------|--------|
-| Framework | Flutter |
-| Language | Dart |
-| Audio | audioplayers |
-| File picking | file_picker |
-| UI | Material 3 |
-| Build | Gradle (Android) / MSBuild (Windows) |
-
-## License
-
-MIT — feel free to fork, modify, and distribute.
-
-## Contributing
-
-Pull requests welcome. Open an issue first for major changes.

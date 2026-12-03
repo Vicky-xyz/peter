@@ -1,11 +1,23 @@
 import 'package:flutter/material.dart';
-import 'services/audio_service.dart';
-import 'screens/home_screen.dart';
+import 'package:provider/provider.dart';
 
-void main() {
-  // Ensure the audio service is initialized before runApp.
-  AudioService.global;
-  runApp(const PeterApp());
+import 'providers/music_provider.dart';
+import 'screens/shell.dart';
+import 'theme/app_theme.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final theme = ThemeController();
+  final music = MusicProvider();
+  await theme.load();
+  await music.init();
+  runApp(MultiProvider(
+    providers: [
+      ChangeNotifierProvider.value(value: theme),
+      ChangeNotifierProvider.value(value: music),
+    ],
+    child: const PeterApp(),
+  ));
 }
 
 class PeterApp extends StatelessWidget {
@@ -13,21 +25,12 @@ class PeterApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.watch<ThemeController>();
     return MaterialApp(
-      title: 'PETER Music',
+      title: 'PETER',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorSchemeSeed: const Color(0xFF9B7BFF),
-        brightness: Brightness.light,
-      ),
-      darkTheme: ThemeData(
-        useMaterial3: true,
-        colorSchemeSeed: const Color(0xFF9B7BFF),
-        brightness: Brightness.dark,
-      ),
-      themeMode: ThemeMode.system,
-      home: const HomeScreen(),
+      theme: t.data,
+      home: const Shell(),
     );
   }
 }

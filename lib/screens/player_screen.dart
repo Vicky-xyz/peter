@@ -1,206 +1,186 @@
-import 'package:flutter/material.dart';
-import 'package:audioplayers/audioplayers.dart';
-import '../models/song.dart';
-import '../services/audio_service.dart';
+import 'dart:math';
 
-/// Full-screen player with artwork, progress bar, and playback controls.
-class PlayerScreen extends StatefulWidget {
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../providers/music_provider.dart';
+import '../widgets/glass.dart';
+
+class PlayerScreen extends StatelessWidget {
   const PlayerScreen({super.key});
 
   @override
-  State<PlayerScreen> createState() => _PlayerScreenState();
+  Widget build(BuildContext context) {
+    final m = context.watch<MusicProvider>();
+    final s = m.current;
+    final cs = Theme.of(context).colorScheme;
+    if (s == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) Navigator.maybePop(context);
+      });
+      return const Scaffold();
+    }
+    final side = min(MediaQuery.sizeOf(context).width - 56, 340.0);
+    return Scaffold(
+      body: GlassBackground(
+        child: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+                child: Column(children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: IconButton(
+                      tooltip: 'Close player',
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.keyboard_arrow_down, size: 30),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: side,
+                    height: side,
+                    child: Glass(
+                      radius: 32,
+                      child: Center(
+                        child: Text(
+                          String.fromCharCode(s.title.runes.first).toUpperCase(),
+                          style: TextStyle(
+                              fontSize: side * 0.4,
+                              fontWeight: FontWeight.w800,
+                              color: cs.primary),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 28),
+                  Text(s.title,
+                      maxLines: 2,
+                      textAlign: TextAlign.center,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context)
+                          .textTheme
+                          .headlineSmall
+                          ?.copyWith(fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 4),
+                  Text('${s.artist} · ${s.album}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: hintColor(context))),
+                  const SizedBox(height: 20),
+                  _SeekBar(m: m),
+                  const SizedBox(height: 8),
+                  Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+                    IconButton(
+                      tooltip: 'Shuffle',
+                      isSelected: m.shuffle,
+                      color: m.shuffle ? cs.primary : hintColor(context),
+                      onPressed: m.toggleShuffle,
+                      icon: const Icon(Icons.shuffle),
+                    ),
+                    IconButton(
+                      tooltip: 'Previous',
+                      iconSize: 34,
+                      onPressed: m.previous,
+                      icon: const Icon(Icons.skip_previous),
+                    ),
+                    IconButton.filled(
+                      tooltip: m.playing ? 'Pause' : 'Play',
+                      iconSize: 38,
+                      padding: const EdgeInsets.all(16),
+                      onPressed: m.toggle,
+                      icon: Icon(m.playing ? Icons.pause : Icons.play_arrow),
+                    ),
+                    IconButton(
+                      tooltip: 'Next',
+                      iconSize: 34,
+                      onPressed: () => m.next(),
+                      icon: const Icon(Icons.skip_next),
+                    ),
+                    IconButton(
+                      tooltip: 'Repeat: ${m.repeat.name}',
+                      color: m.repeat == RepeatMode.off ? hintColor(context) : cs.primary,
+                      onPressed: m.cycleRepeat,
+                      icon: Icon(m.repeat == RepeatMode.one ? Icons.repeat_one : Icons.repeat),
+                    ),
+                  ]),
+                  const SizedBox(height: 16),
+                  Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    TextButton(
+                      onPressed: () => m.toggleFavorite(s),
+                      child: Text(s.favorite ? 'Favorited' : 'Favorite'),
+                    ),
+                    const SizedBox(width: 8),
+                    PopupMenuButton<int>(
+                      tooltip: 'Sleep timer',
+                      onSelected: m.setSleepTimer,
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(value: 0, child: Text('Off')),
+                        PopupMenuItem(value: 15, child: Text('15 minutes')),
+                        PopupMenuItem(value: 30, child: Text('30 minutes')),
+                        PopupMenuItem(value: 60, child: Text('60 minutes')),
+                      ],
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        child: Text(
+                          m.sleepEndsAt == null
+                              ? 'Sleep timer'
+                              : 'Sleep at ${TimeOfDay.fromDateTime(m.sleepEndsAt!).format(context)}',
+                          style: TextStyle(color: cs.primary, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ),
+                  ]),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-class _PlayerScreenState extends State<PlayerScreen> {
-  late final AudioService _audio;
-  bool _sliderActive = false;
-
+class _SeekBar extends StatefulWidget {
+  const _SeekBar({required this.m});
+  final MusicProvider m;
   @override
-  void initState() {
-    super.initState();
-    _audio = AudioService.global;
-    _audio.addListener(_onStateChanged);
-  }
+  State<_SeekBar> createState() => _SeekBarState();
+}
 
-  @override
-  void dispose() {
-    _audio.removeListener(_onStateChanged);
-    super.dispose();
-  }
-
-  void _onStateChanged() => setState(() {});
-
-  String _format(Duration d) {
-    final minutes = d.inMinutes.remainder(60).toString().padLeft(2, '0');
-    final seconds = d.inSeconds.remainder(60).toString().padLeft(2, '0');
-    return '$minutes:$seconds';
-  }
+class _SeekBarState extends State<_SeekBar> {
+  double? drag;
 
   @override
   Widget build(BuildContext context) {
-    final song = _audio.currentSong;
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
-    return Scaffold(
-      backgroundColor: colorScheme.surface,
-      appBar: AppBar(
-        title: const Text('Now Playing'),
-        centerTitle: true,
-      ),
-      body: song == null
-          ? const Center(
-              child: Text('No song selected. Open Library and add music.'))
-          : Column(
-              children: [
-                // Artwork placeholder
-                Expanded(
-                  flex: 2,
-                  child: Container(
-                    margin: const EdgeInsets.all(24),
-                    decoration: BoxDecoration(
-                      color: colorScheme.primaryContainer,
-                      borderRadius: BorderRadius.circular(24),
-                    ),
-                    alignment: Alignment.center,
-                    child: const Icon(Icons.album, size: 80),
-                  ),
-                ),
-                // Title / artist
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: Column(
-                    children: [
-                      Text(
-                        song.title,
-                        style: theme.textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${song.artist} · ${song.album}',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 24),
-                // Progress bar
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: Column(
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(_format(_audio.position),
-                              style: const TextStyle(fontSize: 12)),
-                          Text(_format(_audio.duration),
-                              style: const TextStyle(fontSize: 12)),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      SliderTheme(
-                        data: SliderThemeData(
-                          activeTrackColor: colorScheme.primary,
-                          inactiveTrackColor: Colors.grey.shade300,
-                          thumbColor: colorScheme.primary,
-                          trackHeight: 4,
-                          thumbShape:
-                              const RoundSliderThumbShape(enabledThumbRadius: 7),
-                        ),
-                        child: Slider(
-                          value: _sliderActive
-                              ? _audio.position.inMilliseconds.toDouble()
-                              : _audio.progress.clamp(0.0, 1.0) *
-                                  _audio.duration.inMilliseconds.toDouble(),
-                          min: 0,
-                          max: _audio.duration.inMilliseconds.toDouble(),
-                          onChangeStart: (_) =>
-                              setState(() => _sliderActive = true),
-                          onChanged: (v) {
-                            setState(() => _sliderActive = true);
-                            _audio.seek(Duration(milliseconds: v.toInt()));
-                          },
-                          onChangeEnd: (v) {
-                            _audio.seek(Duration(milliseconds: v.toInt()));
-                            setState(() => _sliderActive = false);
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 32),
-                // Control row
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    IconButton(
-                      icon: const Icon(Icons.skip_previous, size: 36),
-                      onPressed: _audio.previous,
-                    ),
-                    const SizedBox(width: 16),
-                    IconButton(
-                      icon: Icon(
-                        _audio.isPlaying ? Icons.pause : Icons.play_arrow,
-                        size: 48,
-                      ),
-                      onPressed: _audio.togglePlayPause,
-                    ),
-                    const SizedBox(width: 16),
-                    IconButton(
-                      icon: const Icon(Icons.skip_next, size: 36),
-                      onPressed: _audio.next,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 24),
-                // Shuffle / Repeat
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    IconButton(
-                      icon: Icon(
-                        _audio.isShuffle ? Icons.shuffle : Icons.shuffle_outlined,
-                        color: _audio.isShuffle ? colorScheme.primary : null,
-                      ),
-                      onPressed: _audio.toggleShuffle,
-                    ),
-                    const SizedBox(width: 24),
-                    IconButton(
-                      icon: Icon(
-                        Icons.repeat,
-                        color: _audio.isRepeat || _audio.isRepeatOne
-                            ? colorScheme.primary
-                            : null,
-                      ),
-                      onPressed: _audio.toggleRepeat,
-                      tooltip: _audio.repeatLabel(),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 40),
-              ],
-            ),
-      bottomNavigationBar: Padding(
-        padding: const EdgeInsets.all(16),
-        child: FilledButton.icon(
-          icon: const Icon(Icons.queue_music),
-          label: const Text('View Queue'),
-          onPressed: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const PlaylistScreen()),
-            );
-          },
-        ),
-      ),
+    final m = widget.m;
+    final total = max(m.duration.inMilliseconds, 1).toDouble();
+    return ValueListenableBuilder<Duration>(
+      valueListenable: m.position,
+      builder: (_, pos, __) {
+        final v = (drag ?? pos.inMilliseconds.toDouble()).clamp(0.0, total);
+        return Column(children: [
+          Slider(
+            value: v,
+            max: total,
+            onChanged: (x) => setState(() => drag = x),
+            onChangeEnd: (x) {
+              m.seek(Duration(milliseconds: x.round()));
+              setState(() => drag = null);
+            },
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              Text(fmt(Duration(milliseconds: v.round())),
+                  style: TextStyle(color: hintColor(context), fontSize: 12)),
+              Text(fmt(m.duration), style: TextStyle(color: hintColor(context), fontSize: 12)),
+            ]),
+          ),
+        ]);
+      },
     );
   }
 }

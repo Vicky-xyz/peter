@@ -1,67 +1,54 @@
-/// Scans the device for audio files and turns them into [Song] objects.
-///
-/// Uses [file_picker] to let the user choose files or a folder.
 import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
+import 'package:path/path.dart' as p;
+
 import '../models/song.dart';
 
 class MusicScanner {
-  static const _audioExtensions = {
-    '.mp3', '.wav', '.m4a', '.aac', '.ogg', '.flac', '.wma',
-  };
+  static const exts = {'.mp3', '.m4a', '.aac', '.wav', '.flac', '.ogg', '.opus', '.wma'};
 
-  /// Let the user pick one or more audio files.
+  /// Pick individual audio files.
   static Future<List<Song>> pickFiles() async {
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.audio,
-      allowMultiple: true,
-    );
-    if (result == null || result.files.isEmpty) return <Song>[];
-
-    return result.files.map((file) {
-      final path = file.path ?? '';
-      return Song(
-        id: path.isNotEmpty ? path : file.name,
-        title: file.name,
-        artist: 'Unknown Artist',
-        album: 'Unknown Album',
-        path: path,
-        addedAt: DateTime.now(),
-      );
-    }).toList();
+    final r = await FilePicker.platform
+        .pickFiles(type: FileType.audio, allowMultiple: true);
+    if (r == null) return [];
+    return r.files.where((f) => f.path != null).map((f) => fromPath(f.path!)).toList();
   }
 
-  /// Let the user pick a folder and recursively collect audio files.
-  static Future<List<Song>> pickFolder() async {
-    final selected = await FilePicker.platform.getDirectoryPath();
-    if (selected == null) return <Song>[];
-
-    final directory = Directory(selected);
-    final files = <FileSystemEntity>[];
+  /// Pick a folder and scan recursively.
+  static Future<List<Song>> scanFolder() async {
+    final dir = await FilePicker.platform.getDirectoryPath();
+    if (dir == null) return [];
+    final out = <Song>[];
     try {
-      await for (final entity
-          in directory.list(recursive: true, followLinks: false)) {
-        if (entity is File && _audioExtensions.contains(
-          entity.path.extension.toLowerCase(),
-        )) {
-          files.add(entity);
+      await for (final e in Directory(dir).list(recursive: true, followLinks: false)) {
+        if (e is File && exts.contains(p.extension(e.path).toLowerCase())) {
+          out.add(fromPath(e.path));
         }
       }
-    } catch (e) {
-      // Folder access denied or unreadable — return what we have.
+    } on FileSystemException {
+      // unreadable subfolder: keep what was found
     }
+    return out;
+  }
 
-    files.sort((a, b) => a.path.compareTo(b.path));
-
-    return files.map((file) {
-      return Song(
-        id: file.path,
-        title: file.basename,
-        artist: 'Unknown Artist',
-        album: 'Unknown Album',
-        path: file.path,
-        addedAt: DateTime.now(),
-      );
-    }).toList();
+  /// Metadata from file name: "Artist - Title.ext"; album = parent folder.
+  static Song fromPath(String path) {
+    final base = p.basenameWithoutExtension(path);
+    var title = base;
+    var artist = 'Unknown artist';
+    final i = base.indexOf(' - ');
+    if (i > 0) {
+      artist = base.substring(0, i).trim();
+      title = base.substring(i + 3).trim();
+    }
+    final folder = p.basename(p.dirname(path));
+    return Song(
+      path: path,
+      title: title.isEmpty ? base : title,
+      artist: artist,
+      album: folder.isEmpty ? 'Unknown album' : folder,
+    );
   }
 }
